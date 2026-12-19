@@ -31,7 +31,7 @@ export function MeasurementsProvider({ children }: PropsWithChildren) {
       const saved = await loadMeasurements();
       if (version === revision.current) setRecords(saved);
     } catch {
-      if (version === revision.current) setError('Could not load saved measurements. Your history has not been cleared. Tap Retry.');
+      if (version === revision.current) setError('Couldn’t load saved tests.');
     } finally {
       if (version === revision.current) setLoading(false);
     }
@@ -42,7 +42,7 @@ export function MeasurementsProvider({ children }: PropsWithChildren) {
     loadMeasurements().then((saved) => {
       if (active) setRecords(saved);
     }).catch(() => {
-      if (active) setError('Could not load saved measurements. Your history has not been cleared. Tap Retry.');
+      if (active) setError('Couldn’t load saved tests.');
     }).finally(() => {
       if (active) setLoading(false);
     });

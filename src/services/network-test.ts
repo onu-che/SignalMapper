@@ -10,10 +10,10 @@ export type ScanStage = 'Checking connection' | 'Getting location' | 'Verifying 
 export type ScanResult = Awaited<ReturnType<typeof scanNetwork>>;
 
 export function connectionLabel(state: Network.NetworkState) {
-  const type = state.type === 'WIFI' ? 'Wi-Fi' : state.type === 'CELLULAR' ? 'Cellular' : state.type ?? 'Unknown';
-  if (state.isInternetReachable === false) return `${type} · Internet unavailable`;
-  if (isOffline(state)) return `${type} · Offline`;
-  return `${type} · ${state.isInternetReachable === true ? 'Connected' : 'Reachability unknown'}`;
+  if (isOffline(state)) return 'Offline';
+  const type = state.type === 'WIFI' ? 'Wi-Fi' : state.type === 'CELLULAR' ? 'Mobile data' : undefined;
+  if (state.isInternetReachable === true) return type ? `${type} connected` : 'Connected';
+  return type ? `${type} · Internet unconfirmed` : 'Connection unknown';
 }
 
 async function getNetwork(signal: AbortSignal) {

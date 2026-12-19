@@ -14,8 +14,10 @@ export function useScan() {
   const [unsaved, setUnsaved] = useState<{ result: ScanResult; name: string } | null>(null);
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [savedId, setSavedId] = useState<number>();
+  const [failed, setFailed] = useState(false);
 
-  const cancel = (reason = 'Scan cancelled. No result was saved. Data already transferred may still count.') => {
+  const cancel = (reason = 'Scan cancelled. Data already used may still count.') => {
     const previous = active.current;
     // A completed scan's atomic database write is not cancellable.
     if (!previous || saving.current) return;
@@ -27,7 +29,7 @@ export function useScan() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background') cancel('Scan stopped because the app moved to the background. No result was saved.');
+      if (state === 'background') cancel('Scan stopped when you left the app.');
     });
     return () => {
       subscription.remove();
@@ -40,13 +42,13 @@ export function useScan() {
     saving.current = true;
     setStage('Saving result');
     try {
-      await save(result, name);
+      const record = await save(result, name);
+      setSavedId(record.id);
       setUnsaved(null);
-      setMessage('Scan complete.');
+      setMessage('');
       void playScanCompletion().catch(() => {});
     } catch {
       setUnsaved({ result, name });
-      setMessage('Scan completed, but could not be saved. Retry saving without another download, or discard this result.');
     } finally {
       saving.current = false;
     }
@@ -58,6 +60,8 @@ export function useScan() {
     const controller = new AbortController();
     active.current = controller;
     setMessage('');
+    setFailed(false);
+    setSavedId(undefined);
     setShowSettings(false);
     setStage('Checking connection');
     try {
@@ -70,6 +74,7 @@ export function useScan() {
     } catch (error) {
       if (active.current === controller) {
         setMessage(error instanceof Error ? error.message : 'The scan failed. Check your connection and try again.');
+        setFailed(true);
         setShowSettings(error instanceof LocationPermissionError);
       }
     } finally {
@@ -95,16 +100,16 @@ export function useScan() {
   function discardUnsaved() {
     if (active.current) return;
     setUnsaved(null);
-    setMessage('Unsaved result discarded. Saved history is unchanged.');
+    setMessage('Result discarded.');
   }
 
   async function openSettings() {
     try {
       await Linking.openSettings();
     } catch {
-      setMessage('Could not open settings. Open your phone’s Settings, find this app (Expo Go during development), then enable its location permission.');
+      setMessage('Allow location in your phone’s settings for SignalMapper (or Expo Go).');
     }
   }
 
-  return { start, cancel, stage, unsaved, retrySave, discardUnsaved, message, showSettings, openSettings };
+  return { start, cancel, stage, unsaved, retrySave, discardUnsaved, message, showSettings, openSettings, savedId, failed };
 }

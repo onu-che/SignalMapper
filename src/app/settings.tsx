@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { type PropsWithChildren, useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 
-import { useQualityColors } from '@/components/quality-label';
-import { Screen, Section } from '@/components/screen';
+import { AppIcon } from '@/components/app-icon';
+import { Screen } from '@/components/screen';
+import { ScreenAction } from '@/components/screen-action';
+import { StatusMessage } from '@/components/status-message';
 import { ThemedText } from '@/components/themed-text';
 import { useMeasurements } from '@/hooks/use-measurements';
 import { useTheme } from '@/hooks/use-theme';
@@ -10,16 +12,15 @@ import { getScanHaptics, setScanHaptics } from '@/services/scan-haptics';
 
 export default function SettingsScreen() {
   const colors = useTheme();
-  const qualityColors = useQualityColors();
-  const { records, loading, error, clear } = useMeasurements();
+  const { records, loading, error, reload, clear } = useMeasurements();
   const hapticsAvailable = Platform.OS === 'android' || Platform.OS === 'ios';
   const [haptics, setHaptics] = useState<boolean | null>(null);
   const [hapticsError, setHapticsError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [updating, setUpdating] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [clearMessage, setClearMessage] = useState('');
+  const [clearFailed, setClearFailed] = useState(false);
+  const [cleared, setCleared] = useState(false);
   const updatingRef = useRef(false);
   const clearingRef = useRef(false);
 
@@ -29,7 +30,7 @@ export default function SettingsScreen() {
     getScanHaptics().then((enabled) => {
       if (active) setHaptics(enabled);
     }).catch(() => {
-      if (active) setHapticsError('Could not load the haptic preference.');
+      if (active) setHapticsError('Couldn’t load the vibration setting.');
     });
     return () => { active = false; };
   }, [hapticsAvailable, loadAttempt]);
@@ -43,7 +44,7 @@ export default function SettingsScreen() {
       await setScanHaptics(enabled);
       setHaptics(enabled);
     } catch {
-      setHapticsError('Could not change haptics. Your previous preference was kept.');
+      setHapticsError('Couldn’t change the vibration setting.');
     } finally {
       updatingRef.current = false;
       setUpdating(false);
@@ -54,13 +55,13 @@ export default function SettingsScreen() {
     if (clearingRef.current || !records.length || loading || error) return;
     clearingRef.current = true;
     setClearing(true);
-    setClearMessage('');
+    setClearFailed(false);
+    setCleared(false);
     try {
       await clear();
-      setConfirming(false);
-      setClearMessage('Saved measurements cleared.');
+      setCleared(true);
     } catch {
-      setClearMessage('Could not clear history. Your measurements were kept. Try again.');
+      setClearFailed(true);
     } finally {
       clearingRef.current = false;
       setClearing(false);
@@ -69,75 +70,103 @@ export default function SettingsScreen() {
 
   const canClear = !!records.length && !loading && !error && !clearing;
   return (
-    <Screen title="Settings" subtitle="Simple, local and in your control.">
-      {hapticsAvailable && <Section title="Feedback">
+    <Screen>
+      {hapticsAvailable && <View style={styles.group}>
         <View style={styles.switchRow}>
           <View style={styles.switchCopy}>
-            <ThemedText>Completion haptics</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">Feel a tap when a scan is saved.</ThemedText>
+            <ThemedText>Vibrate on save</ThemedText>
           </View>
-          <Switch
-            accessibilityLabel="Completion haptics"
-            accessibilityHint="Feels a tap after a successful save"
-            disabled={haptics === null || updating}
-            value={haptics === true}
+          {haptics !== null && <Switch
+            style={styles.switchTarget}
+            accessibilityLabel="Vibrate when a scan is saved"
+            accessibilityState={{ busy: updating, disabled: updating }}
+            disabled={updating}
+            value={haptics}
             onValueChange={changeHaptics}
-            trackColor={{ true: colors.accent }}
-          />
+            trackColor={{ true: colors.primary }}
+            thumbColor={haptics ? colors.onPrimary : undefined}
+          />}
         </View>
-        {hapticsError ? <ThemedText type="small" accessibilityLiveRegion="polite">{hapticsError}</ThemedText> : null}
-        {haptics === null && hapticsError ? <Pressable accessibilityRole="button" style={styles.action} onPress={() => {
+        {hapticsError ? <StatusMessage error>{hapticsError}</StatusMessage>
+          : haptics === null ? <StatusMessage>Loading vibration setting…</StatusMessage>
+          : updating ? <StatusMessage>Saving vibration setting…</StatusMessage> : null}
+        {haptics === null && hapticsError ? <ScreenAction accessibilityLabel="Retry loading vibration setting" onPress={() => {
           setHapticsError('');
           setLoadAttempt((attempt) => attempt + 1);
-        }}>
-          <ThemedText type="smallBold" themeColor="accent">Retry loading preference</ThemedText>
-        </Pressable> : null}
-      </Section>}
-      <Section title="Saved history">
-        <ThemedText type="small" themeColor="textSecondary">
-          {error ? 'Saved measurements are unavailable.' : loading ? 'Loading saved measurements…'
-            : records.length === 0 ? 'No saved measurements.' : `${records.length} saved ${records.length === 1 ? 'measurement' : 'measurements'} on this device.`}
-        </ThemedText>
-        {confirming && records.length > 0 ? <>
-          <ThemedText accessibilityLiveRegion="polite">Delete all saved measurements? This cannot be undone.</ThemedText>
-          <View style={styles.actions}>
-            <Pressable accessibilityRole="button" disabled={clearing} style={styles.action} onPress={() => {
-              setConfirming(false);
-              setClearMessage('');
-            }}>
-              <ThemedText type="smallBold" themeColor="accent">Keep history</ThemedText>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={!canClear} style={styles.action} onPress={confirmClear}>
-              <ThemedText type="smallBold" style={{ color: qualityColors.Poor }}>{clearing ? 'Clearing…' : 'Delete all measurements'}</ThemedText>
-            </Pressable>
-          </View>
-        </> : canClear ? <Pressable accessibilityRole="button" style={styles.action} onPress={() => {
-          setClearMessage('');
-          setConfirming(true);
-        }}>
-          <ThemedText type="smallBold" style={{ color: qualityColors.Poor }}>Clear history</ThemedText>
-        </Pressable> : null}
-        {clearMessage ? <ThemedText type="small" accessibilityLiveRegion="polite">{clearMessage}</ThemedText> : null}
-      </Section>
-      <Section title="About measurements">
-        <ThemedText themeColor="textSecondary">Download speed and HTTP latency describe experienced internet performance, not radio signal strength. Results depend on the test server and conditions at the time.</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">Scans select a regional test server and adapt the download size. The 20 MB payload cap includes warm-up data and failed attempts; network overhead is additional. HTTP response latency is not ICMP ping. Results need not match FAST or Speedtest.</ThemedText>
-      </Section>
-      <Section title="Privacy">
-        <ThemedText themeColor="textSecondary">The app is designed to keep saved measurements and coordinates on your device. No account or cloud sync.</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">OVHcloud receives normal request metadata such as your IP address, but not your coordinates. Opening Map sends map tile requests for the area you view.</ThemedText>
-      </Section>
-      <Section title="SignalMapper">
-        <ThemedText themeColor="textSecondary">IFT403 · Mobile and Pervasive Computing</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">Version 1.0.0</ThemedText>
-      </Section>
+        }}>Retry</ScreenAction> : null}
+      </View>}
+      <View style={[styles.group, styles.separated, { borderColor: colors.border }]}>
+        {error ? <>
+          <StatusMessage error>{error}</StatusMessage>
+          <ScreenAction accessibilityLabel="Retry loading history" onPress={reload}>Retry</ScreenAction>
+        </>
+          : loading ? <StatusMessage>Loading saved tests…</StatusMessage>
+          : records.length > 0 ? <Pressable accessibilityRole="button" disabled={!canClear}
+            accessibilityState={{ disabled: !canClear, busy: clearing }}
+            style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.backgroundSelected }]}
+            onPress={() => Alert.alert('Clear history?', 'This permanently deletes all saved tests.', [
+              { text: 'Keep', style: 'cancel' },
+              { text: 'Clear history', style: 'destructive', onPress: () => { void confirmClear(); } },
+            ])}>
+            <ThemedText type="smallBold" themeColor="danger" style={styles.switchCopy}>
+              {clearing ? 'Clearing…' : 'Clear history'}
+            </ThemedText>
+            <AppIcon name="next" size={18} color={colors.textSecondary} />
+          </Pressable> : !cleared && <StatusMessage>No saved tests.</StatusMessage>}
+        {clearFailed && <StatusMessage error>Couldn’t clear history. Try again.</StatusMessage>}
+        {cleared && !records.length && <StatusMessage>History cleared.</StatusMessage>}
+      </View>
+      <View style={[styles.group, styles.separated, { borderColor: colors.border }]}>
+        <ThemedText type="smallBold" themeColor="accent" accessibilityRole="header">About</ThemedText>
+        <SettingsDisclosure title="How scans work">
+          <ThemedText type="small" themeColor="textSecondary">
+            Scans measure download speed and HTTP response time, not signal strength or ping. Results vary by server and connection.
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            The 20 MB cap includes warm-up and failed attempts. Network overhead is extra.
+          </ThemedText>
+        </SettingsDisclosure>
+        <SettingsDisclosure title="Privacy">
+          <ThemedText type="small" themeColor="textSecondary">
+            Saved tests and coordinates stay on this device. Location is requested only when you scan.
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            The test server sees your IP, not your coordinates. The map provider receives tile requests for the area you view.
+          </ThemedText>
+        </SettingsDisclosure>
+        <View style={[styles.info, { borderColor: colors.border }]}>
+          <ThemedText type="smallBold">SignalMapper</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">v1.0.0 · IFT403 Mobile and Pervasive Computing</ThemedText>
+        </View>
+      </View>
     </Screen>
   );
 }
 
+function SettingsDisclosure({ title, children }: PropsWithChildren<{ title: string }>) {
+  const colors = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={[styles.disclosure, { borderColor: colors.border }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.backgroundSelected }]}
+        onPress={() => setOpen((value) => !value)}>
+        <ThemedText type="smallBold" style={styles.switchCopy}>{title}</ThemedText>
+        <AppIcon name={open ? 'collapse' : 'expand'} color={colors.textSecondary} size={18} />
+      </Pressable>
+      {open && <View style={styles.disclosureBody}>{children}</View>}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  switchCopy: { flex: 1, gap: 4 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 },
-  action: { minHeight: 48, justifyContent: 'center', paddingVertical: 10 },
+  group: { gap: 8, paddingVertical: 12 },
+  separated: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 6, paddingTop: 18 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, minHeight: 52 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  switchCopy: { flex: 1 },
+  switchTarget: { minWidth: 48, minHeight: 48 },
+  disclosure: { borderBottomWidth: StyleSheet.hairlineWidth },
+  disclosureBody: { gap: 8, paddingBottom: 12 },
+  info: { gap: 2, paddingVertical: 8 },
 });

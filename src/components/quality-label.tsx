@@ -1,19 +1,28 @@
-import { useColorScheme } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { AppIcon } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
+import { useTheme } from '@/hooks/use-theme';
 import type { Quality } from '@/utils/quality';
 
-const qualityColors = {
-  light: { Good: '#176B39', Moderate: '#875600', Poor: '#B42332' },
-  dark: { Good: '#81DBA3', Moderate: '#F2C565', Poor: '#FFA0A8' },
-};
+const qualityIcons = { Good: 'good', Moderate: 'moderate', Poor: 'poor' } as const;
 
 export function useQualityColors() {
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  return qualityColors[scheme];
+  const theme = useTheme();
+  return { Good: theme.good, Moderate: theme.moderate, Poor: theme.danger };
 }
 
 export function QualityLabel({ quality }: { quality: Quality }) {
   const colors = useQualityColors();
-  return <ThemedText style={{ color: colors[quality], fontWeight: '700' }}>Quality: {quality}</ThemedText>;
+  return (
+    <View style={styles.label}>
+      <AppIcon name={qualityIcons[quality]} color={colors[quality]} size={16} />
+      <ThemedText type="smallBold" accessibilityLabel={`Quality: ${quality}`}
+        style={{ color: colors[quality], flexShrink: 1 }}>{quality}</ThemedText>
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  label: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+});

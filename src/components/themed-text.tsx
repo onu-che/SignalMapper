@@ -4,7 +4,8 @@ import { Fonts, ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export type ThemedTextProps = TextProps & {
-  type?: 'default' | 'title' | 'small' | 'smallBold' | 'subtitle' | 'link' | 'linkPrimary' | 'code';
+  type?: 'default' | 'title' | 'small' | 'smallBold' | 'subtitle' | 'link' | 'linkPrimary' | 'code'
+    | 'screenTitle' | 'sectionTitle' | 'metric' | 'headline' | 'display';
   themeColor?: ThemeColor;
 };
 
@@ -15,10 +16,15 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
 }
 
 const styles = StyleSheet.create({
+  screenTitle: { fontSize: 32, lineHeight: 36, fontWeight: 800, letterSpacing: -1.1 },
+  headline: { fontSize: 40, lineHeight: 44, fontWeight: 800, letterSpacing: -1.4 },
+  display: { fontSize: 80, lineHeight: 88, fontWeight: 800, letterSpacing: -2.5, fontVariant: ['tabular-nums'] },
+  sectionTitle: { fontSize: 20, lineHeight: 26, fontWeight: 700 },
+  metric: { fontSize: 24, lineHeight: 32, fontWeight: 700, fontVariant: ['tabular-nums'] },
   small: {
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: 500,
+    fontWeight: 400,
   },
   smallBold: {
     fontSize: 14,
@@ -28,7 +34,7 @@ const styles = StyleSheet.create({
   default: {
     fontSize: 16,
     lineHeight: 24,
-    fontWeight: 500,
+    fontWeight: 400,
   },
   title: {
     fontSize: 48,

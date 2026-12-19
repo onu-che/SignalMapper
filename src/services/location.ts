@@ -13,8 +13,8 @@ export async function locate(signal: AbortSignal) {
   }, signal, 60_000, 'Location permission was not answered. Try again when ready.');
   if (!permission.granted) {
     throw new LocationPermissionError(permission.canAskAgain
-      ? 'Location permission is needed to associate this test with a place. Tap Scan network to try again.'
-      : 'Location permission is disabled. Enable it in app settings, then retry.');
+      ? 'Allow location to add this test to the map.'
+      : 'Allow location in app settings.');
   }
   return withDeadline(async (locationSignal) => {
     if (!await Location.hasServicesEnabledAsync()) {

@@ -1,40 +1,60 @@
+import { Link } from 'expo-router';
 import type { PropsWithChildren } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppIcon } from '@/components/app-icon';
 import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export function Screen({ title, subtitle, children }: PropsWithChildren<{ title: string; subtitle: string }>) {
-  const colors = useTheme();
-  return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
-        <View style={styles.heading}>
-          <ThemedText accessibilityRole="header" style={styles.title}>{title}</ThemedText>
-          <ThemedText themeColor="textSecondary">{subtitle}</ThemedText>
-        </View>
-        {children}
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
+type ScreenProps = PropsWithChildren<{
+  title?: string;
+  brand?: boolean;
+  immersive?: boolean;
+  scroll?: boolean;
+}>;
 
-export function Section({ title, children }: PropsWithChildren<{ title: string }>) {
+export function Screen({ title, brand, immersive, scroll = true, children }: ScreenProps) {
   const colors = useTheme();
+  const { width } = useWindowDimensions();
+  const gutter = width < 360 ? Spacing.three : Spacing.four;
   return (
-    <View style={[styles.section, { backgroundColor: colors.backgroundElement, borderColor: colors.border }]}>
-      <ThemedText accessibilityRole="header" style={styles.sectionTitle}>{title}</ThemedText>
-      {children}
-    </View>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}
+      edges={title || brand ? ['top', 'left', 'right'] : ['left', 'right', 'bottom']}>
+      {(title || brand) && (
+        <View style={[styles.header, { paddingStart: gutter, paddingEnd: gutter - 8 }]}>
+          {brand ? <View style={styles.lockup}>
+            <Image source={require('../../assets/images/brand-mark.png')} style={styles.logo}
+              fadeDuration={0} accessible={false} importantForAccessibility="no" />
+            <ThemedText type="smallBold" style={styles.shrink}>SignalMapper</ThemedText>
+          </View> : <ThemedText type="screenTitle" accessibilityRole="header" style={styles.shrink}>{title}</ThemedText>}
+          <Link href="/settings" asChild>
+            <Pressable accessibilityRole="button" accessibilityLabel="Settings"
+              style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: colors.backgroundSelected }]}>
+              <AppIcon name="settings" />
+            </Pressable>
+          </Link>
+        </View>
+      )}
+      {scroll ? (
+        <ScrollView style={styles.screen} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          contentContainerStyle={immersive ? styles.immersive : [styles.content, { paddingHorizontal: gutter }]}>
+          {children}
+        </ScrollView>
+      ) : <View style={styles.screen}>{children}</View>}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 24, paddingBottom: 40, gap: 24, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  heading: { gap: 8, paddingVertical: 16 },
-  title: { fontSize: 32, lineHeight: 40, fontWeight: '700', letterSpacing: -0.8 },
-  section: { padding: 20, borderWidth: 1, borderRadius: 16, gap: 12 },
-  sectionTitle: { fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  content: { flexGrow: 1, width: '100%', maxWidth: 680, alignSelf: 'center', paddingTop: 12, paddingBottom: 20 },
+  immersive: { flexGrow: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 60,
+    width: '100%', maxWidth: 680, alignSelf: 'center' },
+  lockup: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  shrink: { flexShrink: 1 },
+  logo: { width: 30, height: 30, borderRadius: 8 },
+  iconButton: { minWidth: 48, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });

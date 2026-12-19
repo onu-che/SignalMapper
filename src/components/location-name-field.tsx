@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 
@@ -7,48 +7,62 @@ export function LocationNameField({ value, onChangeText, editable }: {
   value: string; onChangeText: (value: string) => void; editable: boolean;
 }) {
   const colors = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  // On narrow screens or with larger text, reserve real space for a wrapping label.
+  const stacked = fontScale > 1.15 || width < 340;
   const [focused, setFocused] = useState(false);
   const [reduced, setReduced] = useState(true);
   const [progress] = useState(() => new Animated.Value(value ? 1 : 0));
   useEffect(() => {
     let mounted = true;
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    let changed = false;
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+      changed = true;
+      setReduced(enabled);
+    });
     AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduced(enabled);
+      if (mounted && !changed) setReduced(enabled);
     }).catch(() => {});
     return () => { mounted = false; listener.remove(); };
   }, []);
+  const floating = focused || value.length > 0;
   useEffect(() => {
     progress.stopAnimation();
-    const target = focused || value.length > 0 ? 1 : 0;
-    if (reduced) { progress.setValue(target); return; }
+    const target = floating ? 1 : 0;
+    if (reduced || stacked) { progress.setValue(target); return; }
     const animation = Animated.timing(progress, { toValue: target, duration: 160, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
-  }, [focused, value, reduced, progress]);
+  }, [floating, reduced, stacked, progress]);
   return (
-    <View style={[styles.field, { borderColor: colors.border, opacity: editable ? 1 : 0.65 }]}>
-      <Animated.Text accessible={false} pointerEvents="none"
-        style={[styles.label, { color: colors.textSecondary, transform: [
-          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) },
-          { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0.85] }) },
-        ] }]}>
-        Location name (optional)
+    <View style={[styles.field, { borderColor: colors.textSecondary }]}>
+      <Animated.Text accessible={false} importantForAccessibility="no" pointerEvents="none"
+        style={[styles.label, { color: focused ? colors.accent : colors.textSecondary },
+          !stacked && [styles.floatingLabel, { transform: [
+            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -18] }) },
+          ] }],
+        ]}>
+        Place name (optional)
       </Animated.Text>
-      <TextInput accessibilityLabel="Location name (optional)" value={value} onChangeText={onChangeText}
+      <TextInput accessibilityLabel="Place name (optional)" value={value} onChangeText={onChangeText}
+        accessibilityState={{ disabled: !editable }}
         editable={editable} maxLength={80} autoCapitalize="sentences" autoCorrect returnKeyType="done"
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        style={[styles.input, { color: colors.text }]} />
-      <Animated.View pointerEvents="none" style={[styles.underline, {
-        backgroundColor: colors.accent, opacity: 0.5, transform: [{ scaleX: progress }],
-      }]} />
+        underlineColorAndroid="transparent" selectionColor={colors.accent}
+        style={[styles.input, !stacked && styles.floatingInput, { color: editable ? colors.text : colors.textSecondary }]} />
+      {stacked ? focused && <View pointerEvents="none" style={[styles.underline, { backgroundColor: colors.accent }]} /> :
+        <Animated.View pointerEvents="none" style={[styles.underline, {
+          backgroundColor: colors.accent, transform: [{ scaleX: progress }],
+        }]} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  field: { borderBottomWidth: 1, minHeight: 72, justifyContent: 'center' },
-  label: { position: 'absolute', left: 0, top: 25, fontSize: 16 },
-  input: { fontSize: 16, minHeight: 72, paddingTop: 30, paddingBottom: 8, paddingHorizontal: 0 },
-  underline: { position: 'absolute', bottom: 0, height: 2, width: '100%' },
+  field: { borderBottomWidth: 1 },
+  label: { fontSize: 16 },
+  floatingLabel: { position: 'absolute', start: 0, top: 23 },
+  input: { fontSize: 16, minHeight: 48, paddingVertical: 8, paddingHorizontal: 0 },
+  floatingInput: { minHeight: 64, paddingTop: 28 },
+  underline: { position: 'absolute', bottom: 0, height: 2, width: '100%', opacity: 0.85 },
 });
