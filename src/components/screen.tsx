@@ -9,7 +9,7 @@ export function Screen({ title, subtitle, children }: PropsWithChildren<{ title:
   const colors = useTheme();
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
         <View style={styles.heading}>
           <ThemedText accessibilityRole="header" style={styles.title}>{title}</ThemedText>
           <ThemedText themeColor="textSecondary">{subtitle}</ThemedText>

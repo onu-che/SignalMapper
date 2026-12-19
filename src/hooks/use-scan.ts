@@ -3,17 +3,22 @@ import { AppState, Linking } from 'react-native';
 
 import { LocationPermissionError } from '@/services/location';
 import { scanNetwork, type ScanResult, type ScanStage } from '@/services/network-test';
+import { playScanCompletion } from '@/services/scan-haptics';
+import { useMeasurements } from '@/hooks/use-measurements';
 
 export function useScan() {
   const active = useRef<AbortController | null>(null);
-  const [stage, setStage] = useState<ScanStage | null>(null);
-  const [result, setResult] = useState<ScanResult | null>(null);
+  const saving = useRef(false);
+  const { save } = useMeasurements();
+  const [stage, setStage] = useState<ScanStage | 'Saving result' | null>(null);
+  const [unsaved, setUnsaved] = useState<{ result: ScanResult; name: string } | null>(null);
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
 
   const cancel = (reason = 'Scan cancelled. No result was saved. Data already transferred may still count.') => {
     const previous = active.current;
-    if (!previous) return;
+    // A completed scan's atomic database write is not cancellable.
+    if (!previous || saving.current) return;
     active.current = null;
     previous.abort(new Error(reason));
     setStage(null);
@@ -31,9 +36,25 @@ export function useScan() {
     };
   }, []);
 
-  async function start() {
+  async function persist(result: ScanResult, name: string) {
+    saving.current = true;
+    setStage('Saving result');
+    try {
+      await save(result, name);
+      setUnsaved(null);
+      setMessage('Scan complete.');
+      void playScanCompletion().catch(() => {});
+    } catch {
+      setUnsaved({ result, name });
+      setMessage('Scan completed, but could not be saved. Retry saving without another download, or discard this result.');
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function start(locationName = '') {
     // Lock immediately; React state alone would still allow rapid duplicate taps.
-    if (active.current) return;
+    if (active.current || unsaved) return;
     const controller = new AbortController();
     active.current = controller;
     setMessage('');
@@ -44,8 +65,7 @@ export function useScan() {
         if (active.current === controller) setStage(nextStage);
       });
       if (active.current === controller) {
-        setResult(next);
-        setMessage('Scan complete. This result is not saved yet and will be lost when the app restarts.');
+        await persist(next, locationName);
       }
     } catch (error) {
       if (active.current === controller) {
@@ -60,6 +80,24 @@ export function useScan() {
     }
   }
 
+  async function retrySave() {
+    if (active.current || !unsaved) return;
+    const controller = new AbortController();
+    active.current = controller;
+    try {
+      await persist(unsaved.result, unsaved.name);
+    } finally {
+      active.current = null;
+      setStage(null);
+    }
+  }
+
+  function discardUnsaved() {
+    if (active.current) return;
+    setUnsaved(null);
+    setMessage('Unsaved result discarded. Saved history is unchanged.');
+  }
+
   async function openSettings() {
     try {
       await Linking.openSettings();
@@ -68,5 +106,5 @@ export function useScan() {
     }
   }
 
-  return { start, cancel, stage, result, message, showSettings, openSettings };
+  return { start, cancel, stage, unsaved, retrySave, discardUnsaved, message, showSettings, openSettings };
 }

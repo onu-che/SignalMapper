@@ -1,6 +1,7 @@
 export function validateResponse(status: number, headers: Pick<Headers, 'get'>, expectedBytes: number) {
   if (status !== 200) throw new Error(`Test server returned HTTP ${status}. Try again later.`);
-  if (!/\bno-store\b/i.test(headers.get('cache-control') ?? '') || Number(headers.get('age') ?? 0) > 0) {
+  const cacheDirectives = (headers.get('cache-control') ?? '').toLowerCase().split(',').map((value) => value.trim());
+  if (!cacheDirectives.includes('no-store') || Number(headers.get('age') ?? 0) !== 0) {
     throw new Error('The server did not confirm an uncached response. Result discarded.');
   }
   const encoding = headers.get('content-encoding');
